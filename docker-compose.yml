@@ -1,0 +1,82 @@
+# ==============================================================================
+# Notification Module Docker Compose (ntfy + Huey Notification Worker)
+# Joins shared external network: microservice_net (created by core stack)
+# ==============================================================================
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ----------------------------------------------------------------------------
+  # Self-Hosted ntfy Server (Push Notification + FCM Wakeup)
+  # ----------------------------------------------------------------------------
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    container_name: microservice-ntfy
+    restart: unless-stopped
+    command: ["serve", "--config", "/etc/ntfy/server.yml"]
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+    ports:
+      - "${NTFY_PORT:-8085}:8085"
+    volumes:
+      - ./engine/ntfy/server.docker.yml:/etc/ntfy/server.yml:ro
+      - ./engine/ntfy/${NTFY_FIREBASE_KEY_FILE:-hkagroup-a5c39-firebase-adminsdk-fbsvc-446b184b47.json}:/etc/ntfy/firebase.json:ro
+      - ntfy_data:/var/cache/ntfy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8085/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      microservice_net:
+        aliases:
+          - ntfy
+          - microservice-ntfy
+    logging: *default-logging
+
+  # ----------------------------------------------------------------------------
+  # Huey Worker for Notification Queue (OneSignal & ntfy Outbox)
+  # ----------------------------------------------------------------------------
+  worker-notification:
+    image: microservice-core:latest
+    container_name: microservice-worker-notification
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - ../.env
+    command: ["python", "manage.py", "runhuey", "--queue", "notification"]
+    volumes:
+      - ../microservice.docker.yaml:/app/microservice.yaml:ro
+      - notification_log:/app/data/log
+    depends_on:
+      ntfy:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import pathlib; exit(0 if any('runhuey' in (p / 'cmdline').read_text(errors='ignore') for p in pathlib.Path('/proc').iterdir() if p.name.isdigit()) else 1)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - microservice_net
+    logging: *default-logging
+
+volumes:
+  ntfy_data:
+    name: microservice_ntfy_data
+  notification_log:
+    name: microservice_notification_log
+
+networks:
+  microservice_net:
+    external: true
+    name: ${DOCKER_NETWORK:-microservice_net}

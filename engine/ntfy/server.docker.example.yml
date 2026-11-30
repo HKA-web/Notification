@@ -1,0 +1,16 @@
+# ==============================================================================
+# Self-Hosted ntfy Configuration for Docker Container
+# ==============================================================================
+
+listen-http: ":8085"
+base-url: "${NTFY_BASE_URL}"
+
+# Persistent cache inside container volume (ntfy_data)
+cache-file: "/var/cache/ntfy/cache.db"
+attachment-cache-dir: "/var/cache/ntfy/attachments"
+
+# Aktifkan jika di-expose di belakang Nginx / reverse proxy HTTPS
+behind-proxy: true
+
+# Firebase Cloud Messaging (mounted from notification/engine/ntfy/*.json)
+firebase-key-file: "/etc/ntfy/firebase.json"

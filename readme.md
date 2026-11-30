@@ -4,36 +4,31 @@ Modul push notification untuk `microservice` yang mendukung **OneSignal** (Mobil
 
 ---
 
-## 1. Setup Database
+## 1. Setup & Instalasi 1-Klik (Docker)
 
-Jalankan DDL pada [schema.sql](schema.sql) di PostgreSQL (menggunakan database `DATABASES.NOTIFICATION` jika dikonfigurasi, atau database `default`):
-
-Tambahkan `notification` di `microservice.yaml`.
+Pastikan **core microservice** (`../docker.sh`) sudah berjalan, dan `DATABASES.NOTIFICATION` serta `notification` pada `INSTALLED_MODULE` sudah terkonfigurasi di `../microservice.docker.yaml`.
 
 ```bash
-DATABASES.NOTIFICATION:
-    ENGINE: django.db.backends.postgresql
-    HOST: localhost
-    NAME: {nama-database-notification}
-    USER: postgres
-    PASSWORD: {password-database-notification}
-    PORT: 5432
-    MIGRATE: false
-    ATOMIC_REQUESTS: false
-    CONN_HEALTH_CHECKS: true
-    VERSION_CHECK: false
+cd notification
+chmod +x docker.sh
+./docker.sh
 ```
 
-Pastikan `notification` terdaftar pada `INSTALLED_MODULE` di `microservice.yaml`.
+Script `docker.sh` akan otomatis:
+1. Memvalidasi network `microservice_net` dan image `microservice-core:latest`.
+2. Membuat `notification/.env` dan `engine/ntfy/server.docker.yml` (serta mendeteksi Firebase JSON jika ada).
+3. Memvalidasi koneksi `DATABASES.NOTIFICATION` di `../microservice.docker.yaml` dan menjalankan [schema.sql](schema.sql).
+4. Menjalankan container `ntfy` (port `8085`) dan `worker-notification` (Huey `--queue notification`).
 
----
-
-## 2. Cara Menjalankan Layanan
-
-Jalankan **layanan berikut pada terminal terpisah**:
-```bash
-python manage.py runhuey --queue notification
-```
+### Perintah Pengelolaan
+| Perintah | Fungsi |
+| :--- | :--- |
+| `./docker.sh` | Instalasi 1-klik (awal) atau start container (`up`) |
+| `./docker.sh status` | Cek status container `ntfy` & `worker-notification` |
+| `./docker.sh logs [service]` | Lihat log secara live |
+| `./docker.sh init-db` | Jalankan ulang validasi `DATABASES.NOTIFICATION` & `schema.sql` |
+| `./docker.sh up` / `down` / `restart` | Start, stop, atau restart modul notification |
+| `./docker.sh update` | Pull image `ntfy` terbaru & restart service |
 
 ---
 
@@ -61,11 +56,7 @@ python manage.py runhuey --queue notification
    - Unduh **Firebase Service Account JSON** dari Firebase Console (*Project Settings → Service accounts → Generate new private key*).
    - Letakkan file `.json` tersebut di `notification/engine/ntfy/` *(otomatis diabaikan `.gitignore`)*, lalu arahkan `firebase-key-file` di [server.yml](engine/ntfy/server.yml) ke path file tersebut.
    - Pastikan aplikasi Android (`ntfy_app`) memakai `android/app/google-services.json` dari project Firebase yang **sama**.
-2. **Jalankan Service:**
-   ```powershell
-   python manage.py runntfy
-   ```
-   *(Jika key FCM terbaca, terminal `runntfy` akan menampilkan `FCM wakeup aktif` dan server berjalan di `http://127.0.0.1:8085` tanpa login).*
+2. **Service `ntfy` berjalan otomatis lewat `./docker.sh`** pada `http://127.0.0.1:8085` (internal Docker: `http://ntfy:8085`). Jika key FCM terbaca, FCM wakeup aktif otomatis.
 3. **Daftarkan Provider (`POST /notification/api/provider/`):**
 ```json
 {
