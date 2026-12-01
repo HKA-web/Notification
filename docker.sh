@@ -87,7 +87,7 @@ init_configs() {
         local default_fb="hkagroup-a5c39-firebase-adminsdk-fbsvc-446b184b47.json"
         if [[ ! -f "engine/ntfy/$default_fb" ]]; then
             local found_fb
-            found_fb="$(find engine/ntfy -maxdepth 1 -name '*.json' -printf '%f\n' | head -n 1 || true)"
+            found_fb="$(find engine/ntfy -maxdepth 1 -name '*firebase-adminsdk*.json' -printf '%f\n' | head -n 1 || true)"
             if [[ -n "$found_fb" ]]; then
                 sed -i.bak "s|^NTFY_FIREBASE_KEY_FILE=.*|NTFY_FIREBASE_KEY_FILE=${found_fb}|" "$ENV_FILE"
                 rm -f "${ENV_FILE}.bak"

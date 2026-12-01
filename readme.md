@@ -360,4 +360,49 @@ VALUES
 ON CONFLICT ("outbox_id") DO NOTHING;
 ```
 
+---
+
+## 7. Tips & Troubleshooting (Docker / WSL2 / ntfy + FCM)
+
+> [!CAUTION]
+> **Pastikan nama file Firebase Service Account JSON mengandung `*firebase-adminsdk*.json`** (contoh: `hkagroup-a5c39-firebase-adminsdk-fbsvc-446b184b47.json`). Jangan menamai atau menggantinya dengan nama sembarang agar tidak salah memindai (misal tertukar dengan `google-services.json` yang hanya untuk Android client).
+
+### 1. Notifikasi tidak masuk saat app Android di-kill / `FATAL project ID is required...`
+- **Penyebab:**
+  - Baris `firebase-key-file: "/etc/ntfy/firebase.json"` di `engine/ntfy/server.docker.yml` masih dikomentari (`#`).
+  - File Firebase Admin SDK `.json` (yang masuk `.gitignore`) belum disalin ke server saat container pertama kali dijalankan, sehingga Docker membuat **folder kosong** dengan nama file tersebut (di `ls` WSL2 terlihat berwarna biru berlatar hijau), atau `NTFY_FIREBASE_KEY_FILE` di `.env` mengarah ke `google-services.json` (bukan `*-firebase-adminsdk-*.json`).
+- **Solusi:**
+  ```bash
+  cd notification
+  # Jika berupa folder kosong buatan Docker, hapus dulu lalu salin file Admin SDK .json asli
+  rm -rf engine/ntfy/hkagroup-a5c39-firebase-adminsdk-fbsvc-446b184b47.json
+  # Pastikan baris firebase-key-file: "/etc/ntfy/firebase.json" aktif di engine/ntfy/server.docker.yml
+  docker compose up -d --force-recreate ntfy
+  ```
+
+### 2. Web UI `ntfy` tidak bisa `SUBSCRIBE` / `ERR_EMPTY_RESPONSE` di `127.0.0.1:8085` (WSL2)
+- **Penyebab:** Pada beberapa setup Windows + WSL2, port forwarding hanya aktif pada `localhost` (`[::1]:8085`).
+- **Solusi:**
+  - Ubah `base-url` di `engine/ntfy/server.docker.yml` dan `NTFY_BASE_URL` di `notification/.env` menjadi `http://localhost:8085` (atau IP LAN server).
+  - Jalankan `docker compose restart ntfy` dan akses Web UI melalui `http://localhost:8085`.
+
+### 3. HP / Tablet di LAN gagal subscribe (`Connection closed before full header was received`)
+- **Penyebab:** Port `8085` dari IP LAN Windows belum diteruskan ke container di WSL2 atau terblokir Windows Firewall.
+- **Solusi (PowerShell Run as Administrator):**
+  ```powershell
+  $wslIp = (wsl hostname -I).Trim().Split(" ")[0]
+  netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=8085 2>$null
+  netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=8085 connectaddress=$wslIp connectport=8085
+  New-NetFirewallRule -DisplayName "ntfy 8085" -Direction Inbound -LocalPort 8085 -Protocol TCP -Action Allow -ErrorAction SilentlyContinue
+  ```
+  Verifikasi dari PowerShell dengan `curl.exe -i http://<IP_LAN_WINDOWS>:8085/v1/health` hingga mengembalikan `HTTP/1.1 200 OK`.
+
+### 4. Cara Cek Pengiriman FCM di Log `ntfy`
+Tambahkan `log-level: debug` di `engine/ntfy/server.docker.yml`, lalu restart `ntfy` dan kirim 1 pesan tes:
+```bash
+docker compose restart ntfy
+curl -d "Tes FCM wakeup" http://localhost:8085/hkagroup_hosted_123
+docker logs microservice-ntfy --tail=30
+```
+Jika FCM aktif dan berhasil, log akan menampilkan `message_firebase=true` dan `DEBUG Publishing to Firebase (..., tag=firebase, topic=...)`.
 
